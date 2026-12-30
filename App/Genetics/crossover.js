@@ -1,7 +1,7 @@
 import * as R from 'ramda';
 import {getRandomIndex} from './common-functions.js';
 
-// Crossover
+// Order Crossover (OX)
 
 const crossoverProbability_ = 1;
 
@@ -9,19 +9,28 @@ const percentParentsDeletion_ = 4 / 10;
 
 const shouldCrossOver_ = proba => R.pipe(Math.random, R.lt(1 - proba));
 
-const computeCrossover_ = (reference, target, index) =>
-	R.update(index, R.nth(index, reference), target);
+const orderCrossover_ = (reference, target) => {
+	const i = getRandomIndex(reference);
+	const j = getRandomIndex(reference);
+	const start = Math.min(i, j);
+	const end = Math.max(i, j) + 1;
+	const segment = R.slice(start, end, reference);
+	const remaining = R.without(segment, target);
+	const keepCount = target.length - segment.length;
+	return R.unnest([
+		R.slice(0, start, remaining),
+		segment,
+		R.slice(start, keepCount, remaining),
+	]);
+};
 
 const preserveHead_ = fn => R.converge(R.prepend, [R.head, R.pipe(R.tail, fn)]);
 
 const crossOverThis_ = fixedStart => ref => target =>
 	R.ifElse(
 		() => Boolean(fixedStart),
-		() =>
-			preserveHead_(t => computeCrossover_(R.tail(ref), t, getRandomIndex(t)))(
-				target,
-			),
-		() => computeCrossover_(ref, target, getRandomIndex(target)),
+		() => preserveHead_(t => orderCrossover_(R.tail(ref), t))(target),
+		() => orderCrossover_(ref, target),
 	)(target);
 
 const crossOver_ = (proba, fixedStart) => (reference, target) =>
