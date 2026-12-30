@@ -7,25 +7,41 @@ const sqrt_ = n => n ** (1 / 2);
 const subtractAxis_ = (city1, city2) => axis =>
 	R.subtract(R.prop(axis, city1), R.prop(axis, city2));
 
-const distance_ = (city1, city2) => {
-	if (city1 === 0) {
-		return 0;
-	}
-
-	return sqrt_(
+const euclideanDistance_ = (city1, city2) =>
+	sqrt_(
 		R.add(
 			pow_(subtractAxis_(city1, city2)('x')),
 			pow_(subtractAxis_(city1, city2)('y')),
 		),
 	);
-};
+
+const matrixDistance_ = distanceMatrix => (from, to) =>
+	R.pipe(R.path([from, to]), R.defaultTo(Infinity))(distanceMatrix);
+
+const pairCost_ = (cities, distanceMatrix) => ([from, to]) =>
+	R.ifElse(
+		() => R.isNil(distanceMatrix),
+		() => euclideanDistance_(R.prop(from, cities), R.prop(to, cities)),
+		() => matrixDistance_(distanceMatrix)(from, to),
+	)(from);
+
+const stepCost_ = (cities, distanceMatrix) => (from, to) =>
+	R.ifElse(
+		R.isNil,
+		R.always(0),
+		() => pairCost_(cities, distanceMatrix)([from, to]),
+	)(from);
 
 const isDistanceLessThanTheMax_ = (value, maxDistance) =>
 	R.lt(value, maxDistance);
 
 const affiliateValues_ = (key, value) => R.over(R.lensProp(key), value);
 
-const computeScoreWithMaxDistance_ = (cities, maxDistance) =>
+const computeScoreWithMaxDistance_ = (
+	cities,
+	maxDistance,
+	{distanceMatrix} = {},
+) =>
 	R.pipe(
 		R.reduceWhile(
 			acc => isDistanceLessThanTheMax_(R.prop('distance', acc), maxDistance),
@@ -34,14 +50,19 @@ const computeScoreWithMaxDistance_ = (cities, maxDistance) =>
 					affiliateValues_('score', R.add(R.prop('value', R.prop(x, cities)))),
 					affiliateValues_(
 						'distance',
-						R.add(distance_(R.prop('currentPosition', acc), R.prop(x, cities))),
+						R.add(
+							stepCost_(cities, distanceMatrix)(
+								R.prop('currentPosition', acc),
+								x,
+							),
+						),
 					),
-					affiliateValues_('currentPosition', () => R.prop(x, cities)),
+					affiliateValues_('currentPosition', R.always(x)),
 				)(acc),
 			{
 				distance: 0,
 				score: 0,
-				currentPosition: 0,
+				currentPosition: null,
 			},
 		),
 		R.prop('score'),
@@ -49,30 +70,37 @@ const computeScoreWithMaxDistance_ = (cities, maxDistance) =>
 
 const sortPopulationWithProp_ = prop => R.sortBy(R.prop(prop));
 
-const setCitiesAtIndice_ = cities => indice => R.prop(indice, cities);
+const appendHead_ = R.converge(R.append, [R.head, R.identity]);
 
-const computeScoreWithoutMaxDistance_ = cities => path => R.pipe(
-	R.aperture(2),
-	R.map(R.map(setCitiesAtIndice_(cities))),
-	R.map(([city1, city2]) => distance_(city1, city2)),
-	R.sum,
-)(path);
+const withClosedLoop_ = closedLoop =>
+	R.when(() => Boolean(closedLoop), appendHead_);
+
+const computeScoreWithoutMaxDistance_ = (
+	cities,
+	{distanceMatrix, closedLoop = false} = {},
+) => path =>
+	R.pipe(
+		withClosedLoop_(closedLoop),
+		R.aperture(2),
+		R.map(pairCost_(cities, distanceMatrix)),
+		R.sum,
+	)(path);
 
 const isMaxDistanceIsUndefined_ = R.equals(undefined);
 
-const computeScore_ = (cities, maxDistance) =>
+const computeScore_ = (cities, maxDistance, options = {}) =>
 	R.ifElse(
 		() => isMaxDistanceIsUndefined_(maxDistance),
-		computeScoreWithoutMaxDistance_(cities),
-		computeScoreWithMaxDistance_(cities, maxDistance),
+		computeScoreWithoutMaxDistance_(cities, options),
+		computeScoreWithMaxDistance_(cities, maxDistance, options),
 	);
 
-const getScoreFromPopulation = (cities, maxDistance) =>
+const getScoreFromPopulation = (cities, maxDistance, options = {}) =>
 	R.pipe(
 		R.map(
 			R.applySpec({
 				path: R.identity,
-				score: computeScore_(cities, maxDistance),
+				score: computeScore_(cities, maxDistance, options),
 			}),
 		),
 	);
@@ -85,4 +113,3 @@ const sortListByScores = maxDistance =>
 	);
 
 export {sortListByScores, getScoreFromPopulation};
-

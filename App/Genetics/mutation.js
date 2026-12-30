@@ -13,9 +13,15 @@ const mutate_ = R.converge(R.move, [
 	R.identity,
 ]);
 
-const tryMutate_ = R.when(shouldMutate_, mutate_);
+const preserveHead_ = fn => R.converge(R.prepend, [R.head, R.pipe(R.tail, fn)]);
 
-const mutatePopulation = population => R.map(tryMutate_, population);
+const tryMutate_ = fixedStart =>
+	R.when(
+		shouldMutate_,
+		R.ifElse(() => Boolean(fixedStart), preserveHead_(mutate_), mutate_),
+	);
+
+const mutatePopulation = (population, {fixedStart = false} = {}) =>
+	R.map(tryMutate_(fixedStart), population);
 
 export {mutatePopulation};
-
