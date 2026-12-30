@@ -9,20 +9,38 @@ const percentParentsDeletion_ = 4 / 10;
 
 const shouldCrossOver_ = proba => R.pipe(Math.random, R.lt(1 - proba));
 
-const orderCrossover_ = (reference, target) => {
-	const i = getRandomIndex(reference);
-	const j = getRandomIndex(reference);
-	const start = Math.min(i, j);
-	const end = Math.max(i, j) + 1;
-	const segment = R.slice(start, end, reference);
-	const remaining = R.without(segment, target);
-	const keepCount = target.length - segment.length;
-	return R.unnest([
-		R.slice(0, start, remaining),
-		segment,
-		R.slice(start, keepCount, remaining),
-	]);
-};
+const buildOrderCrossover_ = (reference, target, start, end) =>
+	R.pipe(
+		R.slice(start, end),
+		segment =>
+			R.pipe(
+				R.without(segment),
+				remaining =>
+					R.unnest([
+						R.slice(0, start, remaining),
+						segment,
+						R.slice(
+							start,
+							R.subtract(R.length(target), R.length(segment)),
+							remaining,
+						),
+					]),
+			)(target),
+	)(reference);
+
+const orderCrossoverWithBounds_ = (reference, target) => (i, j) =>
+	buildOrderCrossover_(
+		reference,
+		target,
+		R.min(i, j),
+		R.inc(R.max(i, j)),
+	);
+
+const orderCrossover_ = (reference, target) =>
+	orderCrossoverWithBounds_(reference, target)(
+		getRandomIndex(reference),
+		getRandomIndex(reference),
+	);
 
 const preserveHead_ = fn => R.converge(R.prepend, [R.head, R.pipe(R.tail, fn)]);
 
